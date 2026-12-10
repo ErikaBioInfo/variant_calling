@@ -60,7 +60,7 @@ nextflow_workflow {
 
         then {
             assert workflow.failed
-            assert workflow.stdout.any { line -> line.contains("missing required column(s): fastq_2") }
+            assert (workflow.stdout + workflow.stderr).any { line -> line.contains("missing required column(s): fastq_2") }
         }
     }
 
@@ -80,7 +80,7 @@ nextflow_workflow {
 
         then {
             assert workflow.failed
-            assert workflow.stdout.any { line -> line.contains("duplicated sample names: sampleA") }
+            assert (workflow.stdout + workflow.stderr).any { line -> line.contains("duplicated sample names: sampleA") }
         }
     }
 }
