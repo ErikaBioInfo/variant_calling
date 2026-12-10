@@ -39,7 +39,8 @@ jobs:
           java-version: "17"
 
       - uses: nf-core/setup-nextflow@v2
-
+        with:
+          version: "26.10.7"
       - name: Lint pipeline code
         run: nextflow lint .
 
@@ -56,9 +57,11 @@ jobs:
           java-version: "17"
 
       - uses: nf-core/setup-nextflow@v2
-
+        with:
+          version: "26.10.7"
       - uses: nf-core/setup-nf-test@v1
-
+        with:
+          version: "0.9.5"
       # samtools on the runner is only used by test assertions that read BAM headers
       - name: Install samtools
         run: sudo apt-get update && sudo apt-get install -y samtools
