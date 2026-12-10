@@ -1,0 +1,58 @@
+nextflow_pipeline {
+
+    name "Test the full pipeline on the simulated dataset"
+    script "main.nf"
+
+    test("recovers the simulated variants and writes all outputs") {
+
+        when {
+            params {
+                input         = "${projectDir}/tests/data/samplesheet.csv"
+                fasta         = "${projectDir}/tests/data/reference/sarscov2.fasta"
+                ploidy        = 1
+                min_recall    = 0.95
+                min_precision = 0.95
+                outdir        = "${outputDir}"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            ['sampleA', 'sampleB'].each { sample ->
+                assert path("${outputDir}/variants/${sample}/${sample}.filtered.vcf.gz").exists()
+                assert path("${outputDir}/variants/${sample}/${sample}.filtered.vcf.gz.tbi").exists()
+                assert path("${outputDir}/alignment/${sample}/${sample}.markdup.bam.bai").exists()
+
+                def metrics = path("${outputDir}/validation/${sample}/${sample}.metrics.json").json
+                assert metrics.all.recall >= 0.95
+                assert metrics.all.precision >= 0.95
+                assert metrics.snp.tp == 15
+                assert metrics.indel.tp == 6
+            }
+
+            assert path("${outputDir}/multiqc/multiqc_report.html").exists()
+            assert path("${outputDir}/pipeline_info/software_versions.yml").text.contains('bcftools')
+        }
+    }
+
+    test("fails if the validation thresholds are not met") {
+
+        when {
+            params {
+                input         = "${projectDir}/tests/data/samplesheet.csv"
+                fasta         = "${projectDir}/tests/data/reference/sarscov2.fasta"
+                ploidy        = 1
+                // a depth filter above the simulated coverage turns every call into LowDepth
+                min_depth     = 500
+                min_recall    = 0.95
+                outdir        = "${outputDir}"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.trace.failed().any { task -> task.name.contains('COMPARE_VARIANTS') }
+        }
+    }
+}

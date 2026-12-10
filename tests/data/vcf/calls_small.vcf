@@ -1,0 +1,9 @@
+##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description="All filters passed">
+##FILTER=<ID=LowQual,Description="QUAL below threshold">
+##contig=<ID=MT192765.1,length=29829>
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sampleA
+MT192765.1	100	.	A	G	99	PASS	.	GT	1
+MT192765.1	200	.	TG	T	99	PASS	.	GT	1
+MT192765.1	300	.	C	T	99	PASS	.	GT	1
+MT192765.1	400	.	G	A	12	LowQual	.	GT	1

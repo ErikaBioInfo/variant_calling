@@ -1,0 +1,21 @@
+# Optional: one conda environment with every tool, for running the pipeline
+# without containers or for development. The `conda` profile does not need it,
+# because it builds one environment per process.
+#
+#   conda env create -f environment.yml
+#   conda activate variant_calling
+name: variant_calling
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - nextflow>=24.10
+  - nf-test=0.9
+  - openjdk=17
+  - python=3.12
+  - pytest
+  - fastp=1.4.0
+  - bwa=0.7.19
+  - samtools=1.25
+  - bcftools=1.25
+  - multiqc=1.35

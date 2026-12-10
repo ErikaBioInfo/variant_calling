@@ -1,0 +1,86 @@
+nextflow_workflow {
+
+    name "Test INPUT_CHECK"
+    script "subworkflows/input_check.nf"
+    workflow "INPUT_CHECK"
+
+    test("reads the test samplesheet and resolves relative paths") {
+
+        when {
+            workflow {
+                """
+                input[0] = "${projectDir}/tests/data/samplesheet.csv"
+                """
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.out.reads.size() == 2
+            assert workflow.out.truth.size() == 2
+
+            def first = workflow.out.reads.find { row -> row[0].id == 'sampleA' }
+            assert first[1].size() == 2
+            assert file(first[1][0]).name == 'sampleA_R1.fastq.gz'
+            assert file(first[1][0]).exists()
+        }
+    }
+
+    test("samples without a truth VCF are only sent to the reads channel") {
+
+        when {
+            workflow {
+                """
+                def sheet = file("${launchDir}/no_truth.csv")
+                sheet.text = "sample,fastq_1,fastq_2\\n" +
+                    "s1,${projectDir}/tests/data/reads/sampleA_R1.fastq.gz,${projectDir}/tests/data/reads/sampleA_R2.fastq.gz\\n"
+                input[0] = sheet.toString()
+                """
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.out.reads.size() == 1
+            assert workflow.out.truth.size() == 0
+        }
+    }
+
+    test("fails on a missing required column") {
+
+        when {
+            workflow {
+                """
+                def sheet = file("${launchDir}/bad_header.csv")
+                sheet.text = "sample,fastq_1\\nsampleA,reads.fastq.gz\\n"
+                input[0] = sheet.toString()
+                """
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { line -> line.contains("missing required column(s): fastq_2") }
+        }
+    }
+
+    test("fails on duplicated sample names") {
+
+        when {
+            workflow {
+                """
+                def r1 = "${projectDir}/tests/data/reads/sampleA_R1.fastq.gz"
+                def r2 = "${projectDir}/tests/data/reads/sampleA_R2.fastq.gz"
+                def sheet = file("${launchDir}/duplicated.csv")
+                sheet.text = "sample,fastq_1,fastq_2\\nsampleA,\${r1},\${r2}\\nsampleA,\${r1},\${r2}\\n"
+                input[0] = sheet.toString()
+                """
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { line -> line.contains("duplicated sample names: sampleA") }
+        }
+    }
+}

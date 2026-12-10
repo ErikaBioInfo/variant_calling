@@ -1,0 +1,45 @@
+nextflow_process {
+
+    name "Test FASTP"
+    script "../main.nf"
+    process "FASTP"
+
+    test("trims paired-end reads and writes a JSON report") {
+
+        when {
+            params {
+                fastp_min_qual   = 20
+                fastp_min_length = 50
+            }
+            process {
+                """
+                input[0] = [
+                    [id: 'sampleA'],
+                    [
+                        file("${projectDir}/tests/data/reads/sampleA_R1.fastq.gz", checkIfExists: true),
+                        file("${projectDir}/tests/data/reads/sampleA_R2.fastq.gz", checkIfExists: true)
+                    ]
+                ]
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def trimmed = process.out.reads[0][1]
+            assert trimmed.size() == 2
+            assert path(trimmed[0]).linesGzip.size() > 0
+            // both files must keep the same number of reads, so pairs stay in sync
+            assert path(trimmed[0]).linesGzip.size() == path(trimmed[1]).linesGzip.size()
+
+            def summary = path(process.out.json[0][1]).json.summary
+            def before = summary.before_filtering.total_reads
+            def after = summary.after_filtering.total_reads
+            // 3977 simulated pairs = 7954 reads, and almost all should pass
+            assert before == 7954
+            assert after >= 0.99 * before
+
+            assert path(process.out.versions[0]).text.contains('fastp:')
+        }
+    }
+}

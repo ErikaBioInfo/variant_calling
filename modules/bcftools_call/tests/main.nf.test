@@ -1,0 +1,84 @@
+nextflow_process {
+
+    name "Test BCFTOOLS_CALL"
+    script "../main.nf"
+    process "BCFTOOLS_CALL"
+
+    setup {
+        run("BWA_INDEX") {
+            script "../../bwa_index/main.nf"
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/reference/sarscov2.fasta", checkIfExists: true)
+                """
+            }
+        }
+        run("BWA_MEM") {
+            script "../../bwa_mem/main.nf"
+            process {
+                """
+                input[0] = [
+                    [id: 'sampleA'],
+                    [
+                        file("${projectDir}/tests/data/reads/sampleA_R1.fastq.gz", checkIfExists: true),
+                        file("${projectDir}/tests/data/reads/sampleA_R2.fastq.gz", checkIfExists: true)
+                    ]
+                ]
+                input[1] = BWA_INDEX.out.index
+                """
+            }
+        }
+        run("SAMTOOLS_MARKDUP") {
+            script "../../samtools_markdup/main.nf"
+            process {
+                """
+                input[0] = BWA_MEM.out.bam
+                """
+            }
+        }
+        run("SAMTOOLS_FAIDX") {
+            script "../../samtools_faidx/main.nf"
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/reference/sarscov2.fasta", checkIfExists: true)
+                """
+            }
+        }
+    }
+
+    test("calls the simulated SNPs and indels of sampleA") {
+
+        when {
+            params {
+                ploidy    = 1
+                min_mapq  = 20
+                min_baseq = 20
+                max_depth = 1000
+            }
+            process {
+                """
+                input[0] = SAMTOOLS_MARKDUP.out.bam
+                input[1] = file("${projectDir}/tests/data/reference/sarscov2.fasta", checkIfExists: true)
+                input[2] = SAMTOOLS_FAIDX.out.fai
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def vcf = path(process.out.vcf[0][1])
+            assert file(process.out.vcf[0][2]).exists()
+
+            def records = vcf.linesGzip.findAll { line -> !line.startsWith('#') }
+            def called = records.collect { line -> line.split('\t')[[1, 3, 4]].join(':') } as Set
+            def truth = path("${projectDir}/tests/data/truth/sampleA.truth.vcf").readLines()
+                .findAll { line -> !line.startsWith('#') }
+                .collect { line -> line.split('\t')[[1, 3, 4]].join(':') } as Set
+
+            // every simulated variant is called (raw calls, before filtering)
+            assert called.containsAll(truth)
+            // and the output is split into one ALT allele per line
+            assert records.every { line -> !line.split('\t')[4].contains(',') }
+        }
+    }
+}

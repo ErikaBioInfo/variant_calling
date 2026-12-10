@@ -1,0 +1,69 @@
+nextflow_process {
+
+    name "Test COMPARE_VARIANTS"
+    script "../main.nf"
+    process "COMPARE_VARIANTS"
+
+    test("counts TP, FP and FN and ignores filtered calls") {
+
+        when {
+            params {
+                min_recall    = null
+                min_precision = null
+            }
+            process {
+                """
+                input[0] = [
+                    [id: 'sampleA'],
+                    file("${projectDir}/tests/data/vcf/calls_small.vcf", checkIfExists: true),
+                    [],
+                    file("${projectDir}/tests/data/vcf/truth_small.vcf", checkIfExists: true)
+                ]
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def metrics = path(process.out.metrics[0][1]).json
+            // PASS calls at 100 and 200 match the truth, 300 is a false positive,
+            // 400 is in the truth but the call was filtered, so it is a false negative
+            assert metrics.sample == 'sampleA'
+            assert metrics.all.tp == 2
+            assert metrics.all.fp == 1
+            assert metrics.all.fn == 1
+            assert metrics.snp.tp == 1
+            assert metrics.indel.tp == 1
+
+            def discordant = path(process.out.discordant[0][1]).readLines()
+            assert discordant.size() == 3
+            assert discordant.contains("FP\tMT192765.1\t300\tC\tT")
+            assert discordant.contains("FN\tMT192765.1\t400\tG\tA")
+        }
+    }
+
+    test("fails when recall is below the required minimum") {
+
+        when {
+            params {
+                min_recall    = 0.9
+                min_precision = null
+            }
+            process {
+                """
+                input[0] = [
+                    [id: 'sampleA'],
+                    file("${projectDir}/tests/data/vcf/calls_small.vcf", checkIfExists: true),
+                    [],
+                    file("${projectDir}/tests/data/vcf/truth_small.vcf", checkIfExists: true)
+                ]
+                """
+            }
+        }
+
+        then {
+            assert process.failed
+            assert process.exitStatus == 1
+        }
+    }
+}

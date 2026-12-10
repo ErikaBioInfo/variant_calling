@@ -1,0 +1,49 @@
+nextflow_process {
+
+    name "Test BWA_MEM"
+    script "../main.nf"
+    process "BWA_MEM"
+
+    setup {
+        run("BWA_INDEX") {
+            script "../../bwa_index/main.nf"
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/reference/sarscov2.fasta", checkIfExists: true)
+                """
+            }
+        }
+    }
+
+    test("aligns reads and returns a coordinate-sorted BAM with a read group") {
+
+        when {
+            process {
+                """
+                input[0] = [
+                    [id: 'sampleA'],
+                    [
+                        file("${projectDir}/tests/data/reads/sampleA_R1.fastq.gz", checkIfExists: true),
+                        file("${projectDir}/tests/data/reads/sampleA_R2.fastq.gz", checkIfExists: true)
+                    ]
+                ]
+                input[1] = BWA_INDEX.out.index
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def bam = process.out.bam[0][1]
+            assert file(bam).name == 'sampleA.sorted.bam'
+
+            def header = ['samtools', 'view', '-H', bam].execute().text
+            assert header.contains('SO:coordinate')
+            assert header.contains('@RG\tID:sampleA\tSM:sampleA')
+
+            // fixmate adds the MC tag that samtools markdup needs
+            def firstRead = ['bash', '-c', "samtools view ${bam} | head -1"].execute().text
+            assert firstRead.contains('MC:Z:')
+        }
+    }
+}
